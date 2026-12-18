@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShiftLog</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f1fa;color:#282134;font:16px system-ui;margin:0}
+main{max-width:850px;margin:36px auto;padding:24px}h1{font-size:2.5rem;margin:12px 0}
+section{background:white;border:1px solid #d9d0e8;border-radius:14px;padding:24px;margin:20px 0}
+label{display:block;margin-top:12px}input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #a397ba}
+input{width:100%;margin:8px 0}button{background:#5c427c;color:white;cursor:pointer;margin:12px 8px 0 0}
+button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#655674}
+</style>
+<main><small>SHIFTLOG / LOCAL DEMO</small><h1>Time, without overlaps.</h1>
+<p>Record fictional work sessions and inspect total minutes by task. All form times are UTC.</p>
+<section><label for="worker">Worker ID</label><input id="worker" value="demo-worker" maxlength="40">
+<label for="task">Task</label><input id="task" value="Portfolio practice" maxlength="100">
+<label for="start">Start (UTC)</label><input id="start" type="datetime-local" value="2026-11-13T09:00" step="60">
+<label for="end">End (UTC)</label><input id="end" type="datetime-local" value="2026-11-13T10:00" step="60">
+<button id="add">Record session</button><button id="load">Load worker records</button>
+<p id="status" role="status" aria-live="polite">Ready. Choose a worker and load records, or add a session.</p></section>
+<section><h2>Task totals · minutes</h2><pre id="summary">[]</pre>
+<h2>Latest 100 sessions</h2><pre id="entries">[]</pre></section>
+<small>Local reference project. Entries are append-only in this version.</small></main>
+<script>
+const byId = id => document.getElementById(id);
+async function request(path, body) {
+    const response = await fetch(path, body ? {
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+    } : {});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || result.title || 'Request failed');
+    return result;
+}
+async function load(worker) {
+    const filter = '?worker=' + encodeURIComponent(worker);
+    byId('entries').textContent = JSON.stringify(await request('/api/entries' + filter), null, 2);
+    byId('summary').textContent = JSON.stringify(await request('/api/summary' + filter), null, 2);
+}
+async function action(work) {
+    document.querySelectorAll('button').forEach(button => button.disabled = true);
+    try { await work(); }
+    catch(error) { byId('status').textContent = error.message; }
+    finally { document.querySelectorAll('button').forEach(button => button.disabled = false); }
+}
+byId('add').onclick = () => action(async () => {
+    if (!byId('start').value || !byId('end').value) throw new Error('Choose both UTC timestamps.');
+    const worker = byId('worker').value;
+    const entry = await request('/api/entries', {
+        worker,task:byId('task').value,
+        start:byId('start').value + ':00Z',end:byId('end').value + ':00Z'
+    });
+    byId('status').textContent = 'Recorded ' + entry.minutes + ' minutes.';
+    await load(worker);
+});
+byId('load').onclick = () => action(async () => {
+    await load(byId('worker').value);
+    byId('status').textContent = 'Records loaded.';
+});
+</script></html>
